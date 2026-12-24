@@ -340,3 +340,48 @@ class TestAgainstSnap7Server:
             assert {'cpu_state', 'pdu_len'} <= set(reader.get_info())
         finally:
             reader.close()
+
+    def test_a_reader_streams_again_after_it_was_closed(self, server_port):
+        from plcstream2py.plc import PlcReader
+
+        reader = PlcReader(
+            '127.0.0.1',
+            items_to_read=_data_items(),
+            rack=0,
+            slot=0,
+            tcp_port=server_port,
+            sleep_time=0.01,
+        )
+        for _ in range(2):
+            with reader:
+                poll = next(iter(reader))
+            assert {r['key']: r['value'] for r in poll} == EXPECTED
+
+    @pytest.mark.parametrize('with_the_optimizer', [True, False])
+    def test_an_item_the_plc_refuses_does_not_cost_the_others(
+        self, server_port, monkeypatch, with_the_optimizer
+    ):
+        from plcstream2py import snap7_compat
+        from plcstream2py.raw_plc import PlcRawRead
+
+        if not with_the_optimizer:  # as with the older 3.x clients
+            monkeypatch.setattr(snap7_compat, '_supports_batched_reads', lambda c: False)
+        items = _data_items()
+        items[1].db_number = 99  # there is no such block
+        reader = PlcRawRead('127.0.0.1', rack=0, slot=0, tcp_port=server_port)
+        assert reader.open()
+        try:
+            read = {r['key']: r for r in reader.read_items(items)}
+            assert read['motor']['value'] is None
+            assert isinstance(read.pop('motor')['error'], Exception)
+            expected = {k: v for k, v in EXPECTED.items() if k != 'motor'}
+            assert {key: r['value'] for key, r in read.items()} == expected
+            assert not any('error' in r for r in read.values())
+            if snap7_compat._is_pure_python_client():
+                with pytest.raises(Exception):  # nothing to save: the client's own error
+                    reader.read_items(items[1:2])
+            else:  # the native clients do not raise for an item
+                (only,) = reader.read_items(items[1:2])
+                assert isinstance(only['error'], Exception)
+        finally:
+            reader.close()

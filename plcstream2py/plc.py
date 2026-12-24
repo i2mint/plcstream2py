@@ -11,20 +11,17 @@ library); reading anything from it also needs a reachable PLC.
 
 import logging
 import threading
-import time
-from asyncio import Queue
 from collections import deque
-from pprint import pprint
-from typing import List, Optional, Any
-
-import snap7
-from plcstream2py.snap7_compat import S7AreaDB, S7WLReal, S7WLBit, S7WLByte
+from typing import Any
 
 from stream2py import SourceReader
 from stream2py.utility.typing_hints import ComparableType
 
-from plcstream2py.raw_plc import PlcRawRead, PlcDataItem, get_byte
-from plcstream2py.snap7_compat import SNAP7_ERRORS
+from plcstream2py.raw_plc import PlcRawRead, PlcDataItem
+
+# what a PlcDataItem is described with, to be imported from here too
+from plcstream2py.raw_plc import get_byte
+from plcstream2py.snap7_compat import S7AreaDB, S7WLReal, S7WLBit, S7WLByte
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +66,12 @@ class PlcReader(SourceReader):
 
         self.bt = None
         self._start_time = None
-        # self._data_lock = threading.Lock()
+        self._open_close_lock = threading.RLock()  # one at a time (open calls close)
         self._data_read_thread_exit = threading.Event()
         self._data_read_thread = None
-        self._data_read_thread_exit.clear()
-        self.data = deque()  # Queue()
+        self.data = deque()
         self.plc_info = dict()
-        self.last_error = None  # the client error of the latest failed poll, else None
+        self.last_error = None  # the error of the latest failed poll, else None
 
         self.reader_thread = None
 
@@ -85,11 +81,11 @@ class PlcReader(SourceReader):
         while not self._data_read_thread_exit.is_set():
             try:
                 data_item = self._plc_raw_reader.read_items(self._items_to_read)
-            except SNAP7_ERRORS as error:
-                # A failed poll (e.g. a dropped connection, which python-snap7 3.x raises as
-                # an ``S7Error``) must not kill the thread silently: the reader would then
-                # look alive and never produce data again. Record it, skip this poll, and
-                # try again after the usual sleep.
+            except Exception as error:
+                # A failed poll, whatever the reason (e.g. a dropped connection, or an item
+                # the client refuses), must not kill the thread silently: the reader would
+                # then look alive and never produce data again. Record it, skip this poll,
+                # and try again after the usual sleep.
                 self.last_error = error
                 logger.warning('PLC read failed, will retry: %r', error)
                 self._data_read_thread_exit.wait(
@@ -98,39 +94,65 @@ class PlcReader(SourceReader):
                 continue
             self.last_error = None
             self.data.append(data_item)
-            if _sleep_time > 0:
-                time.sleep(_sleep_time)
+            self._data_read_thread_exit.wait(_sleep_time)  # not time.sleep: close() waits
 
     @property
     def sleep_time_on_read_none_s(self) -> float:
         return self._sleep_time
 
     def open(self) -> bool:
+        """Connect to the PLC and start polling it. Can be called again after ``close``.
 
-        if self._plc_raw_reader.open():
-            self.bt = self.get_timestamp()
-            self._start_time = self.bt
-            self.plc_info = self._plc_raw_reader.get_info()
-            if self._data_read_thread is None:
-                self._data_read_thread = threading.Thread(target=self._stream_thread)
+        :return: whether the connection was made
+        :raises RuntimeError: from within a poll (from the ``convert`` of an item), which
+            would have to end first
+        """
+        if threading.current_thread() is self._data_read_thread:
+            raise RuntimeError('open() cannot be called from within a poll')
+        with self._open_close_lock:
+            if self._data_read_thread is not None:  # still open: start afresh
+                self.close()
+            if self._plc_raw_reader.open():
+                self.data.clear()
+                self.last_error = None
+                self.bt = self.get_timestamp()
+                self._start_time = self.bt
+                self.plc_info = self._plc_raw_reader.get_info()
+                self._data_read_thread_exit.clear()
+                # a daemon, so that a forgotten close() does not keep the process alive
+                self._data_read_thread = threading.Thread(
+                    target=self._stream_thread, daemon=True
+                )
                 self._data_read_thread.start()
-            return True
-        return False
+                return True
+            return False
 
     def read(self, blocking: bool = False, timeout: int = 0) -> Any | None:
         """
-        :return: timestamp, plc info, read db items as key:value
+        :return: the readings of one poll, as ``PlcRawRead.read_items`` gives them: a list
+            of dicts with ``key``, ``value`` and ``bt``, plus ``error`` for an item that
+            could not be read. None when there is no new poll.
         """
         if len(self.data):
             return self.data.popleft()
-        # return self.data.get(block = blocking, timeout=timeout)
 
     def close(self) -> None:
         """Close and clean up source reader.
         Will be called when StreamBuffer stops or if an exception is raised during read and append loop.
+
+        Waits for the poll in progress, so as not to take the client away from under it.
+        Called from that poll (by the ``convert`` of an item), it can only stop the polling;
+        the connection then stays until the next ``close`` or ``open``.
         """
-        self._data_read_thread_exit.set()
-        self._plc_raw_reader.close()
+        if threading.current_thread() is self._data_read_thread:
+            self._data_read_thread_exit.set()
+            return
+        with self._open_close_lock:
+            self._data_read_thread_exit.set()
+            if self._data_read_thread is not None:
+                self._data_read_thread.join()
+                self._data_read_thread = None
+            self._plc_raw_reader.close()
 
     @property
     def info(self) -> dict:
@@ -148,146 +170,3 @@ class PlcReader(SourceReader):
         import operator
 
         return operator.itemgetter('bt')(data_item[0])
-
-
-if __name__ == '__main__':
-    #
-    # read_items = [
-    #     PlcDataItem(
-    #         key='temperature',
-    #         area=S7AreaDB,
-    #         word_len=S7WLReal,
-    #         db_number=3,
-    #         start=2,
-    #         amount=1,
-    #         convert=snap7.util.get_real),
-    #
-    #     PlcDataItem(
-    #         key='led1',
-    #         area=S7AreaDB,
-    #         word_len=S7WLBit,
-    #         db_number=3,
-    #         start=0 * 8 + 0,  # bit ofsset
-    #         amount=1,
-    #         convert=snap7.util.get_bool,
-    #         convert_args=(0, 0)),
-    #
-    #     PlcDataItem(
-    #         key='led2',
-    #         area=S7AreaDB,
-    #         word_len=S7WLBit,
-    #         db_number=3,
-    #         start=0 * 8 + 1,  # bit ofsset
-    #         amount=1,
-    #         convert=snap7.util.get_bool,
-    #         convert_args=(0, 0)),
-    # ]
-
-    read_items = [
-        PlcDataItem(
-            key='PLC Motor Status',
-            area=S7AreaDB,
-            word_len=S7WLBit,
-            db_number=1,
-            start=0 * 8 + 0,  # bit offset
-            amount=1,
-            convert=snap7.util.get_bool,
-            convert_args=(0, 0),
-        ),
-        PlcDataItem(
-            key='PLC LED Status',
-            area=S7AreaDB,
-            word_len=S7WLBit,
-            db_number=1,
-            start=0 * 8 + 1,  # bit offset
-            amount=1,
-            convert=snap7.util.get_bool,
-            convert_args=(0, 0),
-        ),
-        PlcDataItem(
-            key='NetHAT Motor Speed',
-            area=S7AreaDB,
-            word_len=S7WLByte,
-            db_number=1,
-            start=3,
-            amount=1,
-            convert=get_byte,
-            convert_args=(0,),
-        ),
-        PlcDataItem(
-            key='NetHAT LED Brightness',
-            area=S7AreaDB,
-            word_len=S7WLByte,
-            db_number=1,
-            start=4,
-            amount=1,
-            convert=get_byte,
-            convert_args=(0,),
-        ),
-    ]
-
-    preader = PlcReader(
-        '192.168.0.19', items_to_read=read_items, rack=0, slot=0, sleep_time=0
-    )
-
-    if not preader.open():
-        preader.close()
-        exit(-1)
-    can_run: bool = True
-
-    _i = preader.info
-    pprint(preader.info)
-    while can_run:
-        try:
-            data = preader.read()
-            if data is None:
-                time.sleep(0.5)
-            else:
-                pass
-                # pprint(data)
-                # print()
-        except KeyboardInterrupt as kb:
-            can_run = False
-
-
-"""
-
-    Ouptut::
-
-{'bt': 1584040986041418,
- 'ip_address': '192.168.0.19',
- 'items_to_read': [PlcDataItem(area=132, word_len=8, db_number=3, start=2, amount=1, key='temperature', convert=<function get_real at 0x7f8488038200>, convert_args=None),
-                   PlcDataItem(area=132, word_len=1, db_number=3, start=0, amount=1, key='led1', convert=<function get_bool at 0x7f84780c2b00>, convert_args=(0, 0)),
-                   PlcDataItem(area=132, word_len=1, db_number=3, start=1, amount=1, key='led2', convert=<function get_bool at 0x7f84780c2b00>, convert_args=(0, 0))],
- 'plc_info': {'cpu_info': {'ASName': b'S71500/ET200MP station_1',
-                           'Copyright': b'Original Siemens Equipment',
-                           'ModuleName': b'PLC_1',
-                           'ModuleTypeName': b'CPU 1511C-1 PN',
-                           'SerialNumber': b'S V-L9AL98812019'},
-              'cpu_state': 'S7CpuStatusRun',
-              'pdu_len': 480},
- 'rack': 0,
- 'sleep_time': 1.0,
- 'slot': 0,
- 'tcp_port': 102}
-
-
-
-[{'key': 'temperature', 'ts': 1584040986051531, 'value': 11.0},
- {'key': 'led1', 'ts': 1584040986051538, 'value': False},
- {'key': 'led2', 'ts': 1584040986051540, 'value': True}]
-
-[{'key': 'temperature', 'ts': 1584040987061010, 'value': 11.0},
- {'key': 'led1', 'ts': 1584040987061022, 'value': False},
- {'key': 'led2', 'ts': 1584040987061029, 'value': True}]
-
-[{'key': 'temperature', 'ts': 1584040988080404, 'value': 11.0},
- {'key': 'led1', 'ts': 1584040988080412, 'value': False},
- {'key': 'led2', 'ts': 1584040988080415, 'value': True}]
-
-[{'key': 'temperature', 'ts': 1584040989104420, 'value': 11.0},
- {'key': 'led1', 'ts': 1584040989104428, 'value': False},
- {'key': 'led2', 'ts': 1584040989104431, 'value': True}]
-
-
-"""

@@ -157,6 +157,44 @@ def _read_item_as_bytes(client, item) -> None:
     )
 
 
+#: Errors that say something about the connection, and nothing about an item (3.x).
+_CONNECTION_ERRORS = (
+    OSError,
+    *(
+        getattr(_error, name)
+        for name in ('S7ConnectionError', 'S7TimeoutError')
+        if hasattr(_error, name)
+    ),
+)
+
+
+def _read_each_data_item(client, items, error) -> list:
+    """After ``error`` refused a request for ``items``, read them one request each.
+
+    The pure-Python 3.x client raises for the whole request when the PLC refuses one item
+    of it. The native clients do not: there, an item's ``Result`` holds its own status.
+
+    Fills the items, and returns the exception (or ``None``) of each. Raises ``error``
+    when there is nothing to save: another client, a connection that failed, or no item
+    that can be read.
+    """
+    if not _is_pure_python_client() or isinstance(error, _CONNECTION_ERRORS):
+        raise error
+    errors = []
+    for item in items if len(items) > 1 else ():
+        try:
+            _read_item_as_bytes(client, item)
+        except _CONNECTION_ERRORS:
+            raise
+        except Exception as item_error:
+            errors.append(item_error)
+        else:
+            errors.append(None)
+    if None not in errors:
+        raise error
+    return errors
+
+
 def read_data_items(client, items):
     """Read an array of ``S7DataItem`` from ``client``; return the array, filled in.
 
