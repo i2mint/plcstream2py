@@ -377,7 +377,11 @@ class TestAgainstSnap7Server:
             expected = {k: v for k, v in EXPECTED.items() if k != 'motor'}
             assert {key: r['value'] for key, r in read.items()} == expected
             assert not any('error' in r for r in read.values())
-            with pytest.raises(Exception):  # nothing to save: the client's own error
-                reader.read_items(items[1:2])
+            if snap7_compat._is_pure_python_client():
+                with pytest.raises(Exception):  # nothing to save: the client's own error
+                    reader.read_items(items[1:2])
+            else:  # the native clients do not raise for an item
+                (only,) = reader.read_items(items[1:2])
+                assert isinstance(only['error'], Exception)
         finally:
             reader.close()

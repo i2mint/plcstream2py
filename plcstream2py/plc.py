@@ -104,7 +104,11 @@ class PlcReader(SourceReader):
         """Connect to the PLC and start polling it. Can be called again after ``close``.
 
         :return: whether the connection was made
+        :raises RuntimeError: from within a poll (from the ``convert`` of an item), which
+            would have to end first
         """
+        if threading.current_thread() is self._data_read_thread:
+            raise RuntimeError('open() cannot be called from within a poll')
         with self._open_close_lock:
             if self._data_read_thread is not None:  # still open: start afresh
                 self.close()

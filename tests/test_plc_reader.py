@@ -147,8 +147,11 @@ def test_close_and_open_from_two_threads_take_turns(answers, monkeypatch):
 
         return slow_method
 
+    from plcstream2py.raw_plc import PlcRawRead
+
     for name in ('connect', 'disconnect', 'destroy'):
         monkeypatch.setattr(_Client, name, slowly(getattr(_Client, name)))
+    monkeypatch.setattr(PlcRawRead, 'close', slowly(PlcRawRead.close))
     reader = _reader(sleep_time=0.001)
     errors = []
 
@@ -165,6 +168,9 @@ def test_close_and_open_from_two_threads_take_turns(answers, monkeypatch):
         reader.open()
         closing.join(PATIENCE_S)
         assert not closing.is_alive()
+        # Open or closed, whichever came last; but not polling without a connection
+        thread = reader._data_read_thread
+        assert (thread is not None) == (reader._plc_raw_reader._plc is not None)
     reader.close()
     assert errors == []
     assert all(client.is_destroyed for client in _Client.instances)
@@ -181,6 +187,16 @@ def test_close_from_within_a_poll_stops_the_polling(answers):
     answers['now'] = 2
     with reader:
         assert _next_value(reader) == 2
+
+
+def test_open_from_within_a_poll_is_refused(answers):
+    reader = _reader()
+    answers['now'] = lambda client: reader.open()
+    reader.open()
+    wait_until(lambda: isinstance(reader.last_error, RuntimeError))
+    assert 'within a poll' in str(reader.last_error)
+    reader.close()
+    assert all(client.is_destroyed for client in _Client.instances)
 
 
 def test_close_can_be_called_twice_or_before_open(answers):

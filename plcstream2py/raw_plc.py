@@ -179,8 +179,8 @@ class PlcRawRead:
             None when the request as a whole failed. An item that the PLC refuses, or
             whose bytes ``convert`` cannot take, has None as its value and the exception
             under ``error``; the other items are not affected.
-        :raises Exception: the client's own error when no item at all could be read from
-            the PLC, or the connection failed
+        :raises Exception: the client's own error when the connection failed or, with
+            python-snap7 3.x, when no item at all could be read
         """
         _items = (S7DataItem * len(items))()
         for _i in range(0, len(items)):
