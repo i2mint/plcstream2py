@@ -258,13 +258,13 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pprint</span><span class="w"> </span><span class="kn">import</span> <span class="n">pprint</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">plcstream2py.snap7_compat</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">SNAP7_ERRORS</span><span class="p">,</span>
     <span class="n">S7DataItem</span><span class="p">,</span>
+    <span class="c1"># what a PlcDataItem is described with, to be imported from here too</span>
     <span class="n">S7AreaDB</span><span class="p">,</span>
     <span class="n">S7WLBit</span><span class="p">,</span>
     <span class="n">S7WLReal</span><span class="p">,</span>
@@ -272,6 +272,7 @@
     <span class="n">S7WLWord</span><span class="p">,</span>
     <span class="n">S7WLDWord</span><span class="p">,</span>
     <span class="n">WORD_LEN_BYTES</span><span class="p">,</span>
+    <span class="n">_read_each_data_item</span><span class="p">,</span>
     <span class="n">check_error</span><span class="p">,</span>
     <span class="n">read_data_items</span><span class="p">,</span>
 <span class="p">)</span>
@@ -385,6 +386,8 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">plc_info</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># closed before, and a destroyed client cannot connect</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span> <span class="o">=</span> <span class="n">snap7</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">Client</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ip_address</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rack</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_slot</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tcp_port</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">get_connected</span><span class="p">()</span>
 
@@ -393,7 +396,7 @@
         <span class="k">return</span> <span class="p">{</span><span class="n">field</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">struct</span><span class="p">,</span> <span class="n">field</span><span class="p">)</span> <span class="k">for</span> <span class="n">field</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">struct</span><span class="o">.</span><span class="n">_fields_</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get_info</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">get_connected</span><span class="p">():</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">get_connected</span><span class="p">():</span>
 
             <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="o">*</span><span class="n">SNAP7_ERRORS</span><span class="p">):</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">plc_info</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">cpu_info</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">todict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">get_cpu_info</span><span class="p">()))</span>
@@ -407,159 +410,54 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">plc_info</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">get_connected</span><span class="p">():</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">disconnect</span><span class="p">()</span>
-
-        <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="o">.</span><span class="n">destroy</span><span class="p">()</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">client</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="p">,</span> <span class="kc">None</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">client</span><span class="o">.</span><span class="n">get_connected</span><span class="p">():</span>
+                <span class="n">client</span><span class="o">.</span><span class="n">disconnect</span><span class="p">()</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">client</span><span class="o">.</span><span class="n">destroy</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">write_items</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">PlcDataItem</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">False</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">read_items</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">PlcDataItem</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Read all the items, in one request if the PLC accepts it.</span>
 
+<span class="sd">        :return: a dict with ``key``, ``value`` and ``bt`` (timestamp) for each item, or</span>
+<span class="sd">            None when the request as a whole failed. An item that the PLC refuses, or</span>
+<span class="sd">            whose bytes ``convert`` cannot take, has None as its value and the exception</span>
+<span class="sd">            under ``error``; the other items are not affected.</span>
+<span class="sd">        :raises Exception: the client's own error when the connection failed or, with</span>
+<span class="sd">            python-snap7 3.x, when no item at all could be read</span>
+<span class="sd">        """</span>
         <span class="n">_items</span> <span class="o">=</span> <span class="p">(</span><span class="n">S7DataItem</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">))()</span>
         <span class="k">for</span> <span class="n">_i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)):</span>
             <span class="n">_items</span><span class="p">[</span><span class="n">_i</span><span class="p">]</span> <span class="o">=</span> <span class="n">items</span><span class="p">[</span><span class="n">_i</span><span class="p">]</span><span class="o">.</span><span class="n">get_item</span><span class="p">()</span>
 
-        <span class="n">items_read</span> <span class="o">=</span> <span class="n">read_data_items</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="p">,</span> <span class="n">_items</span><span class="p">)</span>
+        <span class="n">errors</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">items_read</span> <span class="o">=</span> <span class="n">read_data_items</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="p">,</span> <span class="n">_items</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="n">errors</span> <span class="o">=</span> <span class="n">_read_each_data_item</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_plc</span><span class="p">,</span> <span class="n">_items</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
+            <span class="n">items_read</span> <span class="o">=</span> <span class="n">_items</span>
         <span class="k">if</span> <span class="n">items_read</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
 
         <span class="n">_bt</span> <span class="o">=</span> <span class="n">SourceReader</span><span class="o">.</span><span class="n">get_timestamp</span><span class="p">()</span>
         <span class="n">result</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">_idx</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)):</span>
-            <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="p">{</span>
-                    <span class="s1">'key'</span><span class="p">:</span> <span class="n">items</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span><span class="o">.</span><span class="n">key</span><span class="p">,</span>
-                    <span class="s1">'value'</span><span class="p">:</span> <span class="n">items</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span><span class="o">.</span><span class="n">decode_item</span><span class="p">(</span><span class="n">items_read</span><span class="p">[</span><span class="n">_idx</span><span class="p">]),</span>
-                    <span class="s1">'bt'</span><span class="p">:</span> <span class="n">_bt</span><span class="p">,</span>
-                <span class="p">}</span>
-            <span class="p">)</span>
+            <span class="n">reading</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'key'</span><span class="p">:</span> <span class="n">items</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="s1">'value'</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span> <span class="s1">'bt'</span><span class="p">:</span> <span class="n">_bt</span><span class="p">}</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">errors</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">errors</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span>
+                <span class="n">reading</span><span class="p">[</span><span class="s1">'value'</span><span class="p">]</span> <span class="o">=</span> <span class="n">items</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span><span class="o">.</span><span class="n">decode_item</span><span class="p">(</span><span class="n">items_read</span><span class="p">[</span><span class="n">_idx</span><span class="p">])</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="n">reading</span><span class="p">[</span><span class="s1">'error'</span><span class="p">]</span> <span class="o">=</span> <span class="n">error</span>
+            <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">reading</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">result</span>
-
-
-<span class="n">read_items</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="n">PlcDataItem</span><span class="p">(</span>
-        <span class="n">key</span><span class="o">=</span><span class="s1">'PLC Motor Status'</span><span class="p">,</span>
-        <span class="n">area</span><span class="o">=</span><span class="n">S7AreaDB</span><span class="p">,</span>
-        <span class="n">word_len</span><span class="o">=</span><span class="n">S7WLBit</span><span class="p">,</span>
-        <span class="n">db_number</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">start</span><span class="o">=</span><span class="mi">0</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">+</span> <span class="mi">0</span><span class="p">,</span>  <span class="c1"># bit offset</span>
-        <span class="n">amount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">convert</span><span class="o">=</span><span class="n">snap7</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">get_bool</span><span class="p">,</span>
-        <span class="n">convert_args</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-    <span class="p">),</span>
-    <span class="n">PlcDataItem</span><span class="p">(</span>
-        <span class="n">key</span><span class="o">=</span><span class="s1">'PLC LED Status'</span><span class="p">,</span>
-        <span class="n">area</span><span class="o">=</span><span class="n">S7AreaDB</span><span class="p">,</span>
-        <span class="n">word_len</span><span class="o">=</span><span class="n">S7WLBit</span><span class="p">,</span>
-        <span class="n">db_number</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">start</span><span class="o">=</span><span class="mi">0</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>  <span class="c1"># bit offset</span>
-        <span class="n">amount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">convert</span><span class="o">=</span><span class="n">snap7</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">get_bool</span><span class="p">,</span>
-        <span class="n">convert_args</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-    <span class="p">),</span>
-    <span class="c1"># PlcDataItem(</span>
-    <span class="c1">#     key='PLC Motor Speed',</span>
-    <span class="c1">#     area=S7AreaDB,</span>
-    <span class="c1">#     word_len=S7WLByte,</span>
-    <span class="c1">#     db_number=1,</span>
-    <span class="c1">#     start=1,</span>
-    <span class="c1">#     amount=1,</span>
-    <span class="c1">#     convert=get_byte,</span>
-    <span class="c1">#     convert_args=(0,)),</span>
-    <span class="c1">#</span>
-    <span class="c1"># PlcDataItem(</span>
-    <span class="c1">#     key='PLC LED Brightness',</span>
-    <span class="c1">#     area=S7AreaDB,</span>
-    <span class="c1">#     word_len=S7WLByte,</span>
-    <span class="c1">#     db_number=1,</span>
-    <span class="c1">#     start=2,</span>
-    <span class="c1">#     amount=1,</span>
-    <span class="c1">#     convert=get_byte,</span>
-    <span class="c1">#     convert_args=(0,)),</span>
-    <span class="n">PlcDataItem</span><span class="p">(</span>
-        <span class="n">key</span><span class="o">=</span><span class="s1">'NetHAT Motor Speed'</span><span class="p">,</span>
-        <span class="n">area</span><span class="o">=</span><span class="n">S7AreaDB</span><span class="p">,</span>
-        <span class="n">word_len</span><span class="o">=</span><span class="n">S7WLByte</span><span class="p">,</span>
-        <span class="n">db_number</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">start</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-        <span class="n">amount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">convert</span><span class="o">=</span><span class="n">get_byte</span><span class="p">,</span>
-        <span class="n">convert_args</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,),</span>
-    <span class="p">),</span>
-    <span class="n">PlcDataItem</span><span class="p">(</span>
-        <span class="n">key</span><span class="o">=</span><span class="s1">'NetHAT LED Brightness'</span><span class="p">,</span>
-        <span class="n">area</span><span class="o">=</span><span class="n">S7AreaDB</span><span class="p">,</span>
-        <span class="n">word_len</span><span class="o">=</span><span class="n">S7WLByte</span><span class="p">,</span>
-        <span class="n">db_number</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">start</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
-        <span class="n">amount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-        <span class="n">convert</span><span class="o">=</span><span class="n">get_byte</span><span class="p">,</span>
-        <span class="n">convert_args</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,),</span>
-    <span class="p">),</span>
-<span class="p">]</span>
-
-
-<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s1">'__main__'</span><span class="p">:</span>
-    <span class="n">plcTest</span> <span class="o">=</span> <span class="n">PlcRawRead</span><span class="p">(</span><span class="s1">'192.168.0.19'</span><span class="p">,</span> <span class="n">rack</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">slot</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-    <span class="n">plcTest</span><span class="o">.</span><span class="n">open</span><span class="p">()</span>
-    <span class="n">pprint</span><span class="p">(</span><span class="n">plcTest</span><span class="o">.</span><span class="n">get_info</span><span class="p">())</span>
-
-    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-        <span class="n">_d</span> <span class="o">=</span> <span class="n">plcTest</span><span class="o">.</span><span class="n">read_items</span><span class="p">(</span><span class="n">read_items</span><span class="p">)</span>
-        <span class="c1">#</span>
-        <span class="c1">#     [</span>
-        <span class="c1">#     PlcDataItem(</span>
-        <span class="c1">#         key='temperature',</span>
-        <span class="c1">#         area=S7AreaDB,</span>
-        <span class="c1">#         word_len=S7WLReal,</span>
-        <span class="c1">#         db_number=3,</span>
-        <span class="c1">#         start=2,</span>
-        <span class="c1">#         amount=1,</span>
-        <span class="c1">#         convert=snap7.util.get_real),</span>
-        <span class="c1">#</span>
-        <span class="c1">#     PlcDataItem(</span>
-        <span class="c1">#         key='led1',</span>
-        <span class="c1">#         area=S7AreaDB,</span>
-        <span class="c1">#         word_len=S7WLBit,</span>
-        <span class="c1">#         db_number=3,</span>
-        <span class="c1">#         start=0 * 8 + 0,  # bit ofsset</span>
-        <span class="c1">#         amount=1,</span>
-        <span class="c1">#         convert=snap7.util.get_bool,</span>
-        <span class="c1">#         convert_args=(0, 0)),</span>
-        <span class="c1">#</span>
-        <span class="c1">#     PlcDataItem(</span>
-        <span class="c1">#         key='led2',</span>
-        <span class="c1">#         area=S7AreaDB,</span>
-        <span class="c1">#         word_len=S7WLBit,</span>
-        <span class="c1">#         db_number=3,</span>
-        <span class="c1">#         start=0 * 8 + 1,  # bit ofsset</span>
-        <span class="c1">#         amount=1,</span>
-        <span class="c1">#         convert=snap7.util.get_bool,</span>
-        <span class="c1">#         convert_args=(0, 0)),</span>
-        <span class="c1"># ])</span>
-        <span class="n">pprint</span><span class="p">(</span><span class="n">_d</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">()</span>
-
-    <span class="n">plcTest</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">        Output example of get info:</span>
-<span class="sd">        {'cpu_info': {'ASName': b'S71500/ET200MP station_1',</span>
-<span class="sd">              'Copyright': b'Original Siemens Equipment',</span>
-<span class="sd">              'ModuleName': b'PLC_1',</span>
-<span class="sd">              'ModuleTypeName': b'CPU 1511C-1 PN',</span>
-<span class="sd">              'SerialNumber': b'S V-L9AL98812019'},</span>
-<span class="sd">     'cpu_state': 'S7CpuStatusRun',</span>
-<span class="sd">     'pdu_len': 480}</span>
-
-<span class="sd">     Output example of get Item</span>
-
-<span class="sd">    [{'key': 'temperature', 'value': 10.0, 'ts': 1583086607352911}, {'key': 'led1', 'value': False, 'ts': 1583086607352923}, {'key': 'led2', 'value': False, 'ts': 1583086607352927}]</span>
-
-<span class="sd">    """</span>
 </pre></div>
         </article>
       </div>

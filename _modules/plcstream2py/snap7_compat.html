@@ -401,6 +401,44 @@
     <span class="p">)</span>
 
 
+<span class="c1">#: Errors that say something about the connection, and nothing about an item (3.x).</span>
+<span class="n">_CONNECTION_ERRORS</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="ne">OSError</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">(</span>
+        <span class="nb">getattr</span><span class="p">(</span><span class="n">_error</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">'S7ConnectionError'</span><span class="p">,</span> <span class="s1">'S7TimeoutError'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">_error</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_each_data_item</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">items</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""After ``error`` refused a request for ``items``, read them one request each.</span>
+
+<span class="sd">    The pure-Python 3.x client raises for the whole request when the PLC refuses one item</span>
+<span class="sd">    of it. The native clients do not: there, an item's ``Result`` holds its own status.</span>
+
+<span class="sd">    Fills the items, and returns the exception (or ``None``) of each. Raises ``error``</span>
+<span class="sd">    when there is nothing to save: another client, a connection that failed, or no item</span>
+<span class="sd">    that can be read.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_pure_python_client</span><span class="p">()</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="n">_CONNECTION_ERRORS</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">error</span>
+    <span class="n">errors</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">items</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">items</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">_read_item_as_bytes</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">_CONNECTION_ERRORS</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">item_error</span><span class="p">:</span>
+            <span class="n">errors</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">item_error</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">errors</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="kc">None</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">errors</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">error</span>
+    <span class="k">return</span> <span class="n">errors</span>
+
+
 <div class="viewcode-block" id="read_data_items">
 <a class="viewcode-back" href="../../_autosummary/plcstream2py.snap7_compat.html#plcstream2py.snap7_compat.read_data_items">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">read_data_items</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">items</span><span class="p">):</span>

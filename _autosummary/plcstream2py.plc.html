@@ -286,6 +286,9 @@ library); reading anything from it also needs a reachable PLC.</p>
 <span class="sig-name descname"><span class="pre">close</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/plcstream2py/plc.html#PlcReader.close"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#plcstream2py.plc.PlcReader.close" title="Link to this definition">¶</a></dt>
 <dd><p>Close and clean up source reader.
 Will be called when StreamBuffer stops or if an exception is raised during read and append loop.</p>
+<p>Waits for the poll in progress, so as not to take the client away from under it.
+Called from that poll (by the <code class="docutils literal notranslate"><span class="pre">convert</span></code> of an item), it can only stop the polling;
+the connection then stays until the next <code class="docutils literal notranslate"><span class="pre">close</span></code> or <code class="docutils literal notranslate"><span class="pre">open</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
@@ -327,11 +330,17 @@ should be included with read data instead.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="plcstream2py.plc.PlcReader.open">
 <span class="sig-name descname"><span class="pre">open</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/plcstream2py/plc.html#PlcReader.open"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#plcstream2py.plc.PlcReader.open" title="Link to this definition">¶</a></dt>
-<dd><p>Set up source to be read and set some source info affected by open time like the time of
-open. Will be called in StreamBuffer immediately before first read.</p>
+<dd><p>Connect to the PLC and start polling it. Can be called again after <code class="docutils literal notranslate"><span class="pre">close</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>whether the connection was made</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><strong>RuntimeError</strong></a> – from within a poll (from the <code class="docutils literal notranslate"><span class="pre">convert</span></code> of an item), which
+would have to end first</p>
 </dd>
 </dl>
 </dd></dl>
@@ -344,7 +353,9 @@ open. Will be called in StreamBuffer immediately before first read.</p>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>timestamp, plc info, read db items as key:value</p>
+<dd class="field-even"><p>the readings of one poll, as <code class="docutils literal notranslate"><span class="pre">PlcRawRead.read_items</span></code> gives them: a list
+of dicts with <code class="docutils literal notranslate"><span class="pre">key</span></code>, <code class="docutils literal notranslate"><span class="pre">value</span></code> and <code class="docutils literal notranslate"><span class="pre">bt</span></code>, plus <code class="docutils literal notranslate"><span class="pre">error</span></code> for an item that
+could not be read. None when there is no new poll.</p>
 </dd>
 </dl>
 </dd></dl>

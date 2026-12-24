@@ -184,7 +184,7 @@
           <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
         </button>
       </div>
-      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
         <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
       </label>
     </div>
@@ -245,7 +245,7 @@
               <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
             </button>
           </div>
-          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
             <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
           </label>
         </div>
@@ -256,12 +256,41 @@
 <p>stream2py interface to PLC data</p>
 <p>To install:	<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">plcstream2py</span></code></p>
 <p>Works with <code class="docutils literal notranslate"><span class="pre">python-snap7</span></code> 1.x, 2.x and 3.x (the pure-Python 3.x client needs no native library). <code class="docutils literal notranslate"><span class="pre">plcstream2py.snap7_compat</span></code> is the only place that knows the differences.</p>
+<section id="use">
+<h2>Use<a class="headerlink" href="#use" title="Link to this heading">¶</a></h2>
+<p>Say what to read, where the PLC is, and iterate over the polls:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">snap7.util</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_bool</span><span class="p">,</span> <span class="n">get_real</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">plcstream2py.plc</span><span class="w"> </span><span class="kn">import</span> <span class="n">PlcReader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">plcstream2py.raw_plc</span><span class="w"> </span><span class="kn">import</span> <span class="n">PlcDataItem</span><span class="p">,</span> <span class="n">S7AreaDB</span><span class="p">,</span> <span class="n">S7WLBit</span><span class="p">,</span> <span class="n">S7WLReal</span>
+
+<span class="n">items</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">PlcDataItem</span><span class="p">(</span>
+        <span class="n">key</span><span class="o">=</span><span class="s2">"temperature"</span><span class="p">,</span> <span class="n">area</span><span class="o">=</span><span class="n">S7AreaDB</span><span class="p">,</span> <span class="n">word_len</span><span class="o">=</span><span class="n">S7WLReal</span><span class="p">,</span> <span class="n">db_number</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+        <span class="n">start</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">convert</span><span class="o">=</span><span class="n">get_real</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">PlcDataItem</span><span class="p">(</span>
+        <span class="n">key</span><span class="o">=</span><span class="s2">"led"</span><span class="p">,</span> <span class="n">area</span><span class="o">=</span><span class="n">S7AreaDB</span><span class="p">,</span> <span class="n">word_len</span><span class="o">=</span><span class="n">S7WLBit</span><span class="p">,</span> <span class="n">db_number</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+        <span class="n">start</span><span class="o">=</span><span class="mi">0</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>  <span class="c1"># a bit is addressed by its bit offset: byte 0, bit 1</span>
+        <span class="n">amount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">convert</span><span class="o">=</span><span class="n">get_bool</span><span class="p">,</span> <span class="n">convert_args</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="p">),</span>
+<span class="p">]</span>
+
+<span class="k">with</span> <span class="n">PlcReader</span><span class="p">(</span><span class="s2">"192.0.2.10"</span><span class="p">,</span> <span class="n">items_to_read</span><span class="o">=</span><span class="n">items</span><span class="p">,</span> <span class="n">rack</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">slot</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">sleep_time</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span> <span class="k">as</span> <span class="n">plc</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">poll</span> <span class="ow">in</span> <span class="n">plc</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">poll</span><span class="p">)</span>
+        <span class="c1"># [{'key': 'temperature', 'value': 21.5, 'bt': 1700000000000000},</span>
+        <span class="c1">#  {'key': 'led', 'value': True, 'bt': 1700000000000000}]</span>
+</pre></div>
+</div>
+<p>An item that could not be read has <code class="docutils literal notranslate"><span class="pre">None</span></code> as its value and the exception under <code class="docutils literal notranslate"><span class="pre">'error'</span></code>; the others of the same poll are not affected. When a whole poll fails, it is skipped, and <code class="docutils literal notranslate"><span class="pre">plc.last_error</span></code> holds the exception until a poll succeeds. After a lost connection that does not happen by itself: <code class="docutils literal notranslate"><span class="pre">close()</span></code> and <code class="docutils literal notranslate"><span class="pre">open()</span></code> the reader again.</p>
 <p class="epythet-aggregates">This documentation as a single file: <a href="plcstream2py.md">plcstream2py.md</a> (Markdown, for agents).</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>
+</section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-11-22 19:58 UTC from <a href="https://github.com/i2mint/plcstream2py/commit/db1a3c79c353ea324c62a1369aa326daf7357836">db1a3c7</a> (master) · plcstream2py 0.0.7 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-24 09:54 UTC from <a href="https://github.com/i2mint/plcstream2py/commit/82cfb6a35c36d427e372265659162351113911ac">82cfb6a</a> (master) · plcstream2py 0.0.7 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -291,8 +320,27 @@
         
       </footer>
     </div>
-    <aside class="toc-drawer no-toc">
+    <aside class="toc-drawer">
       
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">plcstream2py</a><ul>
+<li><a class="reference internal" href="#use">Use</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
       
       
     </aside>

@@ -15,7 +15,7 @@ library); reading anything from it also needs a reachable PLC.
 | [`PlcReader`](#plcstream2py.plc.PlcReader)(ip_address, \*, items_to_read, ...)   |    |
 |--------------------------------------------------------------------------------------------------|----|
 
-### *class* plcstream2py.plc.PlcReader(ip_address, , items_to_read, rack, slot, tcp_port=102, sleep_time=1.0)
+### *class* plcstream2py.plc.PlcReader(ip_address, `*`, items_to_read, rack, slot, tcp_port=102, sleep_time=1.0)
 
 Bases: `SourceReader`
 
@@ -27,6 +27,10 @@ Least wait (s) after a failed poll, so `sleep_time=0` cannot spin on errors.
 
 Close and clean up source reader.
 Will be called when StreamBuffer stops or if an exception is raised during read and append loop.
+
+Waits for the poll in progress, so as not to take the client away from under it.
+Called from that poll (by the `convert` of an item), it can only stop the polling;
+the connection then stays until the next `close` or `open`.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
@@ -55,18 +59,24 @@ Converts data into a comparable value to sort by
 
 #### open()
 
-Set up source to be read and set some source info affected by open time like the time of
-open. Will be called in StreamBuffer immediately before first read.
+Connect to the PLC and start polling it. Can be called again after `close`.
 
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+* **Returns:**
+  whether the connection was made
+* **Raises:**
+  [**RuntimeError**](https://docs.python.org/3/builtins/exceptions.html#RuntimeError) – from within a poll (from the `convert` of an item), which
+  would have to end first
 
 #### read(blocking=False, timeout=0)
 
 * **Return type:**
   [`Any`](https://docs.python.org/3/library/typing.html#typing.Any) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 * **Returns:**
-  timestamp, plc info, read db items as key:value
+  the readings of one poll, as `PlcRawRead.read_items` gives them: a list
+  of dicts with `key`, `value` and `bt`, plus `error` for an item that
+  could not be read. None when there is no new poll.
 
 #### *property* sleep_time_on_read_none_s *: [float](https://docs.python.org/3/builtins/functions.html#float)*
 

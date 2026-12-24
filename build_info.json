@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-11-22T19:58:32Z",
+  "built_at": "2026-12-24T09:54:56Z",
   "package": {
     "name": "plcstream2py",
     "version": "0.0.7",
@@ -9,28 +9,28 @@
   },
   "git": {
     "available": true,
-    "commit": "db1a3c79c353ea324c62a1369aa326daf7357836",
-    "short_commit": "db1a3c7",
+    "commit": "82cfb6a35c36d427e372265659162351113911ac",
+    "short_commit": "82cfb6a",
     "branch": "master",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/i2mint/plcstream2py",
-    "commit_url": "https://github.com/i2mint/plcstream2py/commit/db1a3c79c353ea324c62a1369aa326daf7357836",
+    "commit_url": "https://github.com/i2mint/plcstream2py/commit/82cfb6a35c36d427e372265659162351113911ac",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "i2mint/plcstream2py",
-    "sha": "db1a3c79c353ea324c62a1369aa326daf7357836",
+    "sha": "82cfb6a35c36d427e372265659162351113911ac",
     "sha_in_history": true,
     "ref": "refs/heads/master",
     "ref_name": "master",
-    "run_id": "45063625186",
-    "run_url": "https://github.com/i2mint/plcstream2py/actions/runs/45063625186",
+    "run_id": "51559884034",
+    "run_url": "https://github.com/i2mint/plcstream2py/actions/runs/51559884034",
     "server_url": "https://github.com"
   },
   "tools": {
-    "epythet": "0.2.23",
+    "epythet": "0.2.32",
     "sphinx": "9.1.1",
     "docutils": "0.22.4",
     "python": "3.12.16"
@@ -60,14 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.7",
-    "relation": "same",
+    "latest": "0.0.8",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/i2mint/plcstream2py && cd plcstream2py\ngit checkout db1a3c79c353ea324c62a1369aa326daf7357836\npip install \"epythet==0.2.23\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/i2mint/plcstream2py && cd plcstream2py\ngit checkout 82cfb6a35c36d427e372265659162351113911ac\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.0.7) is behind the latest release on PyPI (0.0.8): `pip install plcstream2py` gives newer code than these docs describe."
+    ]
   }
 }
