@@ -33,8 +33,8 @@ items = [
 with PlcReader("192.0.2.10", items_to_read=items, rack=0, slot=0, sleep_time=1.0) as plc:
     for poll in plc:
         print(poll)
-        # [{'key': 'temperature', 'value': 11.0, 'bt': 1584040986051531},
-        #  {'key': 'led', 'value': False, 'bt': 1584040986051531}]
+        # [{'key': 'temperature', 'value': 21.5, 'bt': 1700000000000000},
+        #  {'key': 'led', 'value': True, 'bt': 1700000000000000}]
 ```
 
-An item that could not be read has `None` as its value and the exception under `'error'`; the others of the same poll are not affected. When a whole poll fails, it is skipped, and `plc.last_error` holds the exception until a poll succeeds.
+An item that could not be read has `None` as its value and the exception under `'error'`; the others of the same poll are not affected. When a whole poll fails, it is skipped, and `plc.last_error` holds the exception until a poll succeeds. After a lost connection that does not happen by itself: `close()` and `open()` the reader again.

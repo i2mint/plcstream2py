@@ -139,6 +139,50 @@ def test_close_does_not_wait_for_the_time_between_two_polls(answers):
     assert not closing.is_alive()
 
 
+def test_close_and_open_from_two_threads_take_turns(answers, monkeypatch):
+    def slowly(method):
+        def slow_method(self, *args):
+            time.sleep(0.002)  # as a real one takes, leaving time for the other thread
+            return method(self, *args)
+
+        return slow_method
+
+    for name in ('connect', 'disconnect', 'destroy'):
+        monkeypatch.setattr(_Client, name, slowly(getattr(_Client, name)))
+    reader = _reader(sleep_time=0.001)
+    errors = []
+
+    def close():
+        try:
+            reader.close()
+        except Exception as error:
+            errors.append(error)
+
+    reader.open()
+    for _ in range(30):  # what stopping and starting a StreamBuffer comes down to
+        closing = threading.Thread(target=close, daemon=True)
+        closing.start()
+        reader.open()
+        closing.join(PATIENCE_S)
+        assert not closing.is_alive()
+    reader.close()
+    assert errors == []
+    assert all(client.is_destroyed for client in _Client.instances)
+
+
+def test_close_from_within_a_poll_stops_the_polling(answers):
+    reader = _reader()
+    answers['now'] = lambda client: reader.close() or 1
+    reader.open()
+    thread = reader._data_read_thread
+    thread.join(PATIENCE_S)
+    assert not thread.is_alive()
+    assert _next_value(reader) == 1
+    answers['now'] = 2
+    with reader:
+        assert _next_value(reader) == 2
+
+
 def test_close_can_be_called_twice_or_before_open(answers):
     reader = _reader()
     reader.close()

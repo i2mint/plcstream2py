@@ -28,6 +28,7 @@ from plcstream2py.snap7_compat import (
     S7WLWord,
     S7WLDWord,
     WORD_LEN_BYTES,
+    _read_each_data_item,
     check_error,
     read_data_items,
 )
@@ -161,28 +162,36 @@ class PlcRawRead:
     def close(self):
         if self._plc is None:
             return
-        if self._plc.get_connected():
-            self._plc.disconnect()
-
-        self._plc.destroy()
-        self._plc = None
+        client, self._plc = self._plc, None
+        try:
+            if client.get_connected():
+                client.disconnect()
+        finally:
+            client.destroy()
 
     def write_items(self, items: list[PlcDataItem]) -> bool:
         return False
 
     def read_items(self, items: list[PlcDataItem]) -> list[dict] or None:
-        """Read all the items in one request.
+        """Read all the items, in one request if the PLC accepts it.
 
         :return: a dict with ``key``, ``value`` and ``bt`` (timestamp) for each item, or
-            None when the request as a whole failed. An item whose own status is an error,
-            or whose bytes ``convert`` cannot take, has None as its value and the exception
+            None when the request as a whole failed. An item that the PLC refuses, or
+            whose bytes ``convert`` cannot take, has None as its value and the exception
             under ``error``; the other items are not affected.
+        :raises Exception: the client's own error when no item at all could be read from
+            the PLC, or the connection failed
         """
         _items = (S7DataItem * len(items))()
         for _i in range(0, len(items)):
             _items[_i] = items[_i].get_item()
 
-        items_read = read_data_items(self._plc, _items)
+        errors = [None] * len(items)
+        try:
+            items_read = read_data_items(self._plc, _items)
+        except Exception as error:
+            errors = _read_each_data_item(self._plc, _items, error)
+            items_read = _items
         if items_read is None:
             return None
 
@@ -191,6 +200,8 @@ class PlcRawRead:
         for _idx in range(0, len(items)):
             reading = {'key': items[_idx].key, 'value': None, 'bt': _bt}
             try:
+                if errors[_idx] is not None:
+                    raise errors[_idx]
                 reading['value'] = items[_idx].decode_item(items_read[_idx])
             except Exception as error:
                 reading['error'] = error

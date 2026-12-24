@@ -19,6 +19,10 @@ from stream2py.utility.typing_hints import ComparableType
 
 from plcstream2py.raw_plc import PlcRawRead, PlcDataItem
 
+# what a PlcDataItem is described with, to be imported from here too
+from plcstream2py.raw_plc import get_byte
+from plcstream2py.snap7_compat import S7AreaDB, S7WLReal, S7WLBit, S7WLByte
+
 logger = logging.getLogger(__name__)
 
 
@@ -62,6 +66,7 @@ class PlcReader(SourceReader):
 
         self.bt = None
         self._start_time = None
+        self._open_close_lock = threading.RLock()  # one at a time (open calls close)
         self._data_read_thread_exit = threading.Event()
         self._data_read_thread = None
         self.data = deque()
@@ -100,22 +105,23 @@ class PlcReader(SourceReader):
 
         :return: whether the connection was made
         """
-        if self._data_read_thread is not None:  # still open: start afresh
-            self.close()
-        if self._plc_raw_reader.open():
-            self.data.clear()
-            self.last_error = None
-            self.bt = self.get_timestamp()
-            self._start_time = self.bt
-            self.plc_info = self._plc_raw_reader.get_info()
-            self._data_read_thread_exit.clear()
-            # a daemon, so that a forgotten close() does not keep the process alive
-            self._data_read_thread = threading.Thread(
-                target=self._stream_thread, daemon=True
-            )
-            self._data_read_thread.start()
-            return True
-        return False
+        with self._open_close_lock:
+            if self._data_read_thread is not None:  # still open: start afresh
+                self.close()
+            if self._plc_raw_reader.open():
+                self.data.clear()
+                self.last_error = None
+                self.bt = self.get_timestamp()
+                self._start_time = self.bt
+                self.plc_info = self._plc_raw_reader.get_info()
+                self._data_read_thread_exit.clear()
+                # a daemon, so that a forgotten close() does not keep the process alive
+                self._data_read_thread = threading.Thread(
+                    target=self._stream_thread, daemon=True
+                )
+                self._data_read_thread.start()
+                return True
+            return False
 
     def read(self, blocking: bool = False, timeout: int = 0) -> Any | None:
         """
@@ -131,12 +137,18 @@ class PlcReader(SourceReader):
         Will be called when StreamBuffer stops or if an exception is raised during read and append loop.
 
         Waits for the poll in progress, so as not to take the client away from under it.
+        Called from that poll (by the ``convert`` of an item), it can only stop the polling;
+        the connection then stays until the next ``close`` or ``open``.
         """
-        self._data_read_thread_exit.set()
-        if self._data_read_thread is not None:
-            self._data_read_thread.join()
-            self._data_read_thread = None
-        self._plc_raw_reader.close()
+        if threading.current_thread() is self._data_read_thread:
+            self._data_read_thread_exit.set()
+            return
+        with self._open_close_lock:
+            self._data_read_thread_exit.set()
+            if self._data_read_thread is not None:
+                self._data_read_thread.join()
+                self._data_read_thread = None
+            self._plc_raw_reader.close()
 
     @property
     def info(self) -> dict:
