@@ -14,13 +14,13 @@ import ctypes
 import logging
 from contextlib import suppress
 from dataclasses import dataclass
-from pprint import pprint
-from typing import List, Optional
+from typing import Optional
 from collections.abc import Callable
 
 from plcstream2py.snap7_compat import (
     SNAP7_ERRORS,
     S7DataItem,
+    # what a PlcDataItem is described with, to be imported from here too
     S7AreaDB,
     S7WLBit,
     S7WLReal,
@@ -135,6 +135,8 @@ class PlcRawRead:
         self.plc_info = {}
 
     def open(self):
+        if self._plc is None:  # closed before, and a destroyed client cannot connect
+            self._plc = snap7.client.Client()
         self._plc.connect(self._ip_address, self._rack, self._slot, self._tcp_port)
         return self._plc.get_connected()
 
@@ -143,7 +145,7 @@ class PlcRawRead:
         return {field: getattr(struct, field) for field, _ in struct._fields_}
 
     def get_info(self):
-        if self._plc.get_connected():
+        if self._plc is not None and self._plc.get_connected():
 
             with suppress(*SNAP7_ERRORS):
                 self.plc_info.update(cpu_info=self.todict(self._plc.get_cpu_info()))
@@ -157,16 +159,25 @@ class PlcRawRead:
         return self.plc_info
 
     def close(self):
+        if self._plc is None:
+            return
         if self._plc.get_connected():
             self._plc.disconnect()
 
         self._plc.destroy()
+        self._plc = None
 
     def write_items(self, items: list[PlcDataItem]) -> bool:
         return False
 
     def read_items(self, items: list[PlcDataItem]) -> list[dict] or None:
+        """Read all the items in one request.
 
+        :return: a dict with ``key``, ``value`` and ``bt`` (timestamp) for each item, or
+            None when the request as a whole failed. An item whose own status is an error,
+            or whose bytes ``convert`` cannot take, has None as its value and the exception
+            under ``error``; the other items are not affected.
+        """
         _items = (S7DataItem * len(items))()
         for _i in range(0, len(items)):
             _items[_i] = items[_i].get_item()
@@ -178,135 +189,11 @@ class PlcRawRead:
         _bt = SourceReader.get_timestamp()
         result = []
         for _idx in range(0, len(items)):
-            result.append(
-                {
-                    'key': items[_idx].key,
-                    'value': items[_idx].decode_item(items_read[_idx]),
-                    'bt': _bt,
-                }
-            )
+            reading = {'key': items[_idx].key, 'value': None, 'bt': _bt}
+            try:
+                reading['value'] = items[_idx].decode_item(items_read[_idx])
+            except Exception as error:
+                reading['error'] = error
+            result.append(reading)
 
         return result
-
-
-read_items = [
-    PlcDataItem(
-        key='PLC Motor Status',
-        area=S7AreaDB,
-        word_len=S7WLBit,
-        db_number=1,
-        start=0 * 8 + 0,  # bit offset
-        amount=1,
-        convert=snap7.util.get_bool,
-        convert_args=(0, 0),
-    ),
-    PlcDataItem(
-        key='PLC LED Status',
-        area=S7AreaDB,
-        word_len=S7WLBit,
-        db_number=1,
-        start=0 * 8 + 1,  # bit offset
-        amount=1,
-        convert=snap7.util.get_bool,
-        convert_args=(0, 0),
-    ),
-    # PlcDataItem(
-    #     key='PLC Motor Speed',
-    #     area=S7AreaDB,
-    #     word_len=S7WLByte,
-    #     db_number=1,
-    #     start=1,
-    #     amount=1,
-    #     convert=get_byte,
-    #     convert_args=(0,)),
-    #
-    # PlcDataItem(
-    #     key='PLC LED Brightness',
-    #     area=S7AreaDB,
-    #     word_len=S7WLByte,
-    #     db_number=1,
-    #     start=2,
-    #     amount=1,
-    #     convert=get_byte,
-    #     convert_args=(0,)),
-    PlcDataItem(
-        key='NetHAT Motor Speed',
-        area=S7AreaDB,
-        word_len=S7WLByte,
-        db_number=1,
-        start=3,
-        amount=1,
-        convert=get_byte,
-        convert_args=(0,),
-    ),
-    PlcDataItem(
-        key='NetHAT LED Brightness',
-        area=S7AreaDB,
-        word_len=S7WLByte,
-        db_number=1,
-        start=4,
-        amount=1,
-        convert=get_byte,
-        convert_args=(0,),
-    ),
-]
-
-
-if __name__ == '__main__':
-    plcTest = PlcRawRead('192.168.0.19', rack=0, slot=0)
-    plcTest.open()
-    pprint(plcTest.get_info())
-
-    while True:
-        _d = plcTest.read_items(read_items)
-        #
-        #     [
-        #     PlcDataItem(
-        #         key='temperature',
-        #         area=S7AreaDB,
-        #         word_len=S7WLReal,
-        #         db_number=3,
-        #         start=2,
-        #         amount=1,
-        #         convert=snap7.util.get_real),
-        #
-        #     PlcDataItem(
-        #         key='led1',
-        #         area=S7AreaDB,
-        #         word_len=S7WLBit,
-        #         db_number=3,
-        #         start=0 * 8 + 0,  # bit ofsset
-        #         amount=1,
-        #         convert=snap7.util.get_bool,
-        #         convert_args=(0, 0)),
-        #
-        #     PlcDataItem(
-        #         key='led2',
-        #         area=S7AreaDB,
-        #         word_len=S7WLBit,
-        #         db_number=3,
-        #         start=0 * 8 + 1,  # bit ofsset
-        #         amount=1,
-        #         convert=snap7.util.get_bool,
-        #         convert_args=(0, 0)),
-        # ])
-        pprint(_d)
-        print()
-
-    plcTest.close()
-
-    """
-        Output example of get info:
-        {'cpu_info': {'ASName': b'S71500/ET200MP station_1',
-              'Copyright': b'Original Siemens Equipment',
-              'ModuleName': b'PLC_1',
-              'ModuleTypeName': b'CPU 1511C-1 PN',
-              'SerialNumber': b'S V-L9AL98812019'},
-     'cpu_state': 'S7CpuStatusRun',
-     'pdu_len': 480}
-
-     Output example of get Item
-
-    [{'key': 'temperature', 'value': 10.0, 'ts': 1583086607352911}, {'key': 'led1', 'value': False, 'ts': 1583086607352923}, {'key': 'led2', 'value': False, 'ts': 1583086607352927}]
-
-    """

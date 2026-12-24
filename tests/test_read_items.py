@@ -340,3 +340,19 @@ class TestAgainstSnap7Server:
             assert {'cpu_state', 'pdu_len'} <= set(reader.get_info())
         finally:
             reader.close()
+
+    def test_a_reader_streams_again_after_it_was_closed(self, server_port):
+        from plcstream2py.plc import PlcReader
+
+        reader = PlcReader(
+            '127.0.0.1',
+            items_to_read=_data_items(),
+            rack=0,
+            slot=0,
+            tcp_port=server_port,
+            sleep_time=0.01,
+        )
+        for _ in range(2):
+            with reader:
+                poll = next(iter(reader))
+            assert {r['key']: r['value'] for r in poll} == EXPECTED
