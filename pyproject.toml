@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "plcstream2py"
-version = "0.0.7"
+version = "0.0.8"
 description = "stream2py interface to PLC data"
 readme = "README.md"
 requires-python = ">=3.10"

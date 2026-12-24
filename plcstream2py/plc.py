@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 class PlcReader(SourceReader):
     """
-        TODO: Finish class implementation
+    TODO: Finish class implementation
     """
 
     #: Least wait (s) after a failed poll, so ``sleep_time=0`` cannot spin on errors.
@@ -42,11 +42,11 @@ class PlcReader(SourceReader):
         rack: int,
         slot: int,
         tcp_port: int = 102,
-        sleep_time=1.0
+        sleep_time=1.0,
     ):
 
         self._init_kwargs = {
-            k: v for k, v in locals().items() if k not in ('self', '__class__')
+            k: v for k, v in locals().items() if k not in ("self", "__class__")
         }
 
         self._ip_address = ip_address
@@ -61,7 +61,10 @@ class PlcReader(SourceReader):
 
         socket.inet_aton(self._ip_address)  # validate IP Address
         self._plc_raw_reader = PlcRawRead(
-            self._ip_address, rack=self._rack, slot=self._slot, tcp_port=self._tcp_port,
+            self._ip_address,
+            rack=self._rack,
+            slot=self._slot,
+            tcp_port=self._tcp_port,
         )
 
         self.bt = None
@@ -87,14 +90,16 @@ class PlcReader(SourceReader):
                 # then look alive and never produce data again. Record it, skip this poll,
                 # and try again after the usual sleep.
                 self.last_error = error
-                logger.warning('PLC read failed, will retry: %r', error)
+                logger.warning("PLC read failed, will retry: %r", error)
                 self._data_read_thread_exit.wait(
                     max(_sleep_time, self.MIN_RETRY_WAIT_S)
                 )
                 continue
             self.last_error = None
             self.data.append(data_item)
-            self._data_read_thread_exit.wait(_sleep_time)  # not time.sleep: close() waits
+            self._data_read_thread_exit.wait(
+                _sleep_time
+            )  # not time.sleep: close() waits
 
     @property
     def sleep_time_on_read_none_s(self) -> float:
@@ -108,7 +113,7 @@ class PlcReader(SourceReader):
             would have to end first
         """
         if threading.current_thread() is self._data_read_thread:
-            raise RuntimeError('open() cannot be called from within a poll')
+            raise RuntimeError("open() cannot be called from within a poll")
         with self._open_close_lock:
             if self._data_read_thread is not None:  # still open: start afresh
                 self.close()
@@ -156,17 +161,17 @@ class PlcReader(SourceReader):
 
     @property
     def info(self) -> dict:
-        _info = {'bt': self.bt}
+        _info = {"bt": self.bt}
         _info.update(**self._init_kwargs)
         _info.update(plc_info=self.plc_info)
         return _info
 
     def key(self, data_item: Any or None) -> ComparableType:
 
-        assert (
-            data_item is not None and len(data_item) > 0 and 'bt' in data_item[0]
-        ), 'Cannot get key because bt is missing from data_item'
+        assert data_item is not None and len(data_item) > 0 and "bt" in data_item[0], (
+            "Cannot get key because bt is missing from data_item"
+        )
 
         import operator
 
-        return operator.itemgetter('bt')(data_item[0])
+        return operator.itemgetter("bt")(data_item[0])

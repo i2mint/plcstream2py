@@ -48,7 +48,6 @@ def get_byte(_bytearray, byte_index):
 
 @dataclass
 class PlcDataItem:
-
     area: int
     word_len: int
     db_number: int
@@ -56,7 +55,14 @@ class PlcDataItem:
     amount: int
 
     key: str  # for multiple items read, represents key name in returned dictionary
-    convert: snap7.util.get_bool or snap7.util.get_real or snap7.util.get_real or snap7.util.get_int or snap7.util.get_string or snap7.util.get_dword
+    convert: (
+        snap7.util.get_bool
+        or snap7.util.get_real
+        or snap7.util.get_real
+        or snap7.util.get_int
+        or snap7.util.get_string
+        or snap7.util.get_dword
+    )
     convert_args: Optional or None
 
     def __init__(
@@ -83,17 +89,17 @@ class PlcDataItem:
         # allocate memory for data
         _size = WORD_LEN_BYTES.get(self.word_len, 0)
 
-        assert _size != 0, 'Unknown word len'
+        assert _size != 0, "Unknown word len"
 
         logger.debug(
-            'PlcDataItem %s: size = %s, amount = %s', self.key, _size, self.amount
+            "PlcDataItem %s: size = %s, amount = %s", self.key, _size, self.amount
         )
 
         try:
             self.buffer = ctypes.create_string_buffer(_size * self.amount)
         except Exception as ex:
             logger.error(
-                'Failed to allocate string buffer for item %s: %s', self.key, ex
+                "Failed to allocate string buffer for item %s: %s", self.key, ex
             )
             return
 
@@ -102,7 +108,7 @@ class PlcDataItem:
                 ctypes.pointer(self.buffer), ctypes.POINTER(ctypes.c_uint8)
             )
         except Exception as ex:
-            logger.error('Failed to cast buffer for item %s: %s', self.key, ex)
+            logger.error("Failed to cast buffer for item %s: %s", self.key, ex)
             return
 
     def get_item(self):
@@ -147,7 +153,6 @@ class PlcRawRead:
 
     def get_info(self):
         if self._plc is not None and self._plc.get_connected():
-
             with suppress(*SNAP7_ERRORS):
                 self.plc_info.update(cpu_info=self.todict(self._plc.get_cpu_info()))
 
@@ -198,13 +203,13 @@ class PlcRawRead:
         _bt = SourceReader.get_timestamp()
         result = []
         for _idx in range(0, len(items)):
-            reading = {'key': items[_idx].key, 'value': None, 'bt': _bt}
+            reading = {"key": items[_idx].key, "value": None, "bt": _bt}
             try:
                 if errors[_idx] is not None:
                     raise errors[_idx]
-                reading['value'] = items[_idx].decode_item(items_read[_idx])
+                reading["value"] = items[_idx].decode_item(items_read[_idx])
             except Exception as error:
-                reading['error'] = error
+                reading["error"] = error
             result.append(reading)
 
         return result

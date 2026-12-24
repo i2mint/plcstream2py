@@ -38,25 +38,25 @@ from importlib.util import find_spec
 import snap7
 
 try:  # python-snap7 >= 2
-    _types = import_module('snap7.type')
-    _error = import_module('snap7.error')
+    _types = import_module("snap7.type")
+    _error = import_module("snap7.error")
 except ModuleNotFoundError as _exc:
-    if _exc.name not in ('snap7.type', 'snap7.error'):
+    if _exc.name not in ("snap7.type", "snap7.error"):
         raise
-    _types = import_module('snap7.types')
-    _error = import_module('snap7.common')
-    SNAP7_LAYOUT = 'legacy'
+    _types = import_module("snap7.types")
+    _error = import_module("snap7.common")
+    SNAP7_LAYOUT = "legacy"
     S7AreaDB = _types.S7AreaDB
     S7WLBit = _types.S7WLBit
     S7WLByte = _types.S7WLByte
     S7WLWord = _types.S7WLWord
     S7WLDWord = _types.S7WLDWord
     S7WLReal = _types.S7WLReal
-    _legacy_exception = import_module('snap7.exceptions').Snap7Exception
+    _legacy_exception = import_module("snap7.exceptions").Snap7Exception
     #: Exceptions the client raises for a failed call (what ``get_info`` tolerates).
     SNAP7_ERRORS = (_legacy_exception, RuntimeError)
 else:
-    SNAP7_LAYOUT = 'modern'
+    SNAP7_LAYOUT = "modern"
     # plain ints: they are stored in ctypes fields and compared with ``in`` / ``==``
     S7AreaDB = int(_types.Area.DB)
     S7WLBit = int(_types.WordLen.Bit)
@@ -64,7 +64,7 @@ else:
     S7WLWord = int(_types.WordLen.Word)
     S7WLDWord = int(_types.WordLen.DWord)
     S7WLReal = int(_types.WordLen.Real)
-    SNAP7_ERRORS = (RuntimeError, *filter(None, [getattr(_error, 'S7Error', None)]))
+    SNAP7_ERRORS = (RuntimeError, *filter(None, [getattr(_error, "S7Error", None)]))
 
 S7DataItem = _types.S7DataItem
 check_error = _error.check_error
@@ -85,21 +85,21 @@ def _is_pure_python_client() -> bool:
     implementation that makes ``read_multi_vars`` blind to word lengths.
     """
     try:
-        return find_spec('snap7.s7protocol') is not None
+        return find_spec("snap7.s7protocol") is not None
     except (ImportError, ValueError):
         return False
 
 
 def _supports_batched_reads(client) -> bool:
     """Whether ``client.read_multi_vars`` takes dict requests (python-snap7 >= 3.2)."""
-    return hasattr(client, 'use_optimizer')
+    return hasattr(client, "use_optimizer")
 
 
 def _byte_request(item) -> tuple[int, int]:
     """``(byte offset, byte count)`` that carries ``item`` on a plain byte read."""
     if item.WordLen == S7WLBit:
         if item.Amount != 1:
-            raise ValueError(f'a bit item reads exactly one bit, not {item.Amount}')
+            raise ValueError(f"a bit item reads exactly one bit, not {item.Amount}")
         return item.Start // 8, 1
     return item.Start, _WIRE_BYTES[item.WordLen] * item.Amount
 
@@ -111,7 +111,7 @@ def _fill_item(item, data) -> None:
     else:
         size, values = _WIRE_BYTES[item.WordLen] * item.Amount, bytes(data)
     if len(values) < size:
-        raise RuntimeError(f'expected {size} bytes from the PLC, got {len(values)}')
+        raise RuntimeError(f"expected {size} bytes from the PLC, got {len(values)}")
     for index, byte in enumerate(values[:size]):
         item.pData[index] = byte
     item.Result = 0
@@ -123,7 +123,7 @@ def _read_items_batched(client, items) -> None:
     Requests go out in chunks of the client's ``MAX_VARS``; each chunk's answers come
     back in request order.
     """
-    chunk = getattr(client, 'MAX_VARS', 20)
+    chunk = getattr(client, "MAX_VARS", 20)
     items = list(items)
     for lo in range(0, len(items), chunk):
         batch = items[lo : lo + chunk]
@@ -132,10 +132,10 @@ def _read_items_batched(client, items) -> None:
             start, size = _byte_request(item)
             requests.append(
                 {
-                    'area': _types.Area(item.Area),
-                    'db_number': item.DBNumber,
-                    'start': start,
-                    'size': size,
+                    "area": _types.Area(item.Area),
+                    "db_number": item.DBNumber,
+                    "start": start,
+                    "size": size,
                 }
             )
         _, answers = client.read_multi_vars(requests)
@@ -162,7 +162,7 @@ _CONNECTION_ERRORS = (
     OSError,
     *(
         getattr(_error, name)
-        for name in ('S7ConnectionError', 'S7TimeoutError')
+        for name in ("S7ConnectionError", "S7TimeoutError")
         if hasattr(_error, name)
     ),
 )
